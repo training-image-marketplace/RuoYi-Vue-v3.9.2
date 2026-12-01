@@ -25,6 +25,8 @@ import com.ruoyi.common.utils.file.FileUtils;
 import com.ruoyi.common.utils.file.MimeTypeUtils;
 import com.ruoyi.framework.web.service.TokenService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.toggle.SwitchCatalog;
+import com.ruoyi.system.toggle.SwitchConfigService;
 
 /**
  * 个人信息 业务处理
@@ -40,6 +42,9 @@ public class SysProfileController extends BaseController
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private SwitchConfigService switches;
 
     /**
      * 个人信息
@@ -98,8 +103,9 @@ public class SysProfileController extends BaseController
         Long userId = loginUser.getUserId();
         SysUser user = userService.selectUserById(userId);
         String password = user.getPassword();
-        if (!SecurityUtils.matchesPassword(oldPassword, password))
+        if (!switches.bugOn(SwitchCatalog.RY06) && !SecurityUtils.matchesPassword(oldPassword, password))
         {
+            // 缺陷 RY-06：开关打开时跳过原密码校验
             return error("修改密码失败，旧密码错误");
         }
         if (SecurityUtils.matchesPassword(newPassword, password))

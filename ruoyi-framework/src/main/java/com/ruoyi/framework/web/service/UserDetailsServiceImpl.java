@@ -14,6 +14,8 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.MessageUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.toggle.SwitchCatalog;
+import com.ruoyi.system.toggle.SwitchConfigService;
 
 /**
  * 用户验证处理
@@ -27,6 +29,9 @@ public class UserDetailsServiceImpl implements UserDetailsService
 
     @Autowired
     private ISysUserService userService;
+
+    @Autowired
+    private SwitchConfigService switches;
     
     @Autowired
     private SysPasswordService passwordService;
@@ -48,8 +53,9 @@ public class UserDetailsServiceImpl implements UserDetailsService
             log.info("登录用户：{} 已被删除.", username);
             throw new ServiceException(MessageUtils.message("user.password.delete"));
         }
-        else if (UserStatus.DISABLE.getCode().equals(user.getStatus()))
+        else if (UserStatus.DISABLE.getCode().equals(user.getStatus()) && !switches.bugOn(SwitchCatalog.RY05))
         {
+            // 缺陷 RY-05：开关打开时跳过停用校验，停用账号仍可登录
             log.info("登录用户：{} 已被停用.", username);
             throw new ServiceException(MessageUtils.message("user.blocked"));
         }

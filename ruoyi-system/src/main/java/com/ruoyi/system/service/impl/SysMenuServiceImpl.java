@@ -52,6 +52,9 @@ public class SysMenuServiceImpl implements ISysMenuService
     @Autowired
     private SysRoleMenuMapper roleMenuMapper;
 
+    @Autowired
+    private com.ruoyi.system.toggle.SwitchConfigService switches;
+
     /**
      * 根据用户查询系统菜单列表
      * 
@@ -147,7 +150,43 @@ public class SysMenuServiceImpl implements ISysMenuService
         {
             menus = menuMapper.selectMenuTreeByUserId(userId);
         }
-        return getChildPerms(menus, MENU_ROOT_ID);
+        return getChildPerms(filterDisabledMenus(menus), MENU_ROOT_ID);
+    }
+
+    /**
+     * 菜单开关：关闭的菜单不进路由树（接口 403 由 MenuSwitchFilter 负责）。
+     * 只影响前端可见性，不影响权限判断。
+     */
+    private List<SysMenu> filterDisabledMenus(List<SysMenu> menus)
+    {
+        List<SysMenu> kept = new java.util.ArrayList<>();
+        for (SysMenu menu : menus)
+        {
+            String code = com.ruoyi.system.toggle.SwitchCatalog.menuCodeOfComponent(menu.getComponent());
+            if (code == null || switches.menuEnabled(code))
+            {
+                kept.add(menu);
+            }
+        }
+        if (kept.size() == menus.size())
+        {
+            return menus;
+        }
+        // 子菜单全被关掉的目录也一并去掉，避免前端出现空目录
+        java.util.Set<Long> parents = new java.util.HashSet<>();
+        for (SysMenu menu : kept)
+        {
+            parents.add(menu.getParentId());
+        }
+        List<SysMenu> result = new java.util.ArrayList<>();
+        for (SysMenu menu : kept)
+        {
+            if (!"M".equals(menu.getMenuType()) || parents.contains(menu.getMenuId()))
+            {
+                result.add(menu);
+            }
+        }
+        return result;
     }
 
     /**

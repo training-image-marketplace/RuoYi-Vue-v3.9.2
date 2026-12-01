@@ -31,6 +31,8 @@ import com.ruoyi.system.mapper.SysUserRoleMapper;
 import com.ruoyi.system.service.ISysConfigService;
 import com.ruoyi.system.service.ISysDeptService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.toggle.SwitchCatalog;
+import com.ruoyi.system.toggle.SwitchConfigService;
 
 /**
  * 用户 业务层处理
@@ -47,6 +49,9 @@ public class SysUserServiceImpl implements ISysUserService
 
     @Autowired
     private SysRoleMapper roleMapper;
+
+    @Autowired
+    private SwitchConfigService switches;
 
     @Autowired
     private SysPostMapper postMapper;
@@ -172,6 +177,11 @@ public class SysUserServiceImpl implements ISysUserService
     @Override
     public boolean checkUserNameUnique(SysUser user)
     {
+        if (switches.bugOn(SwitchCatalog.RY04))
+        {
+            // 缺陷 RY-04：不校验用户名唯一
+            return UserConstants.UNIQUE;
+        }
         Long userId = StringUtils.isNull(user.getUserId()) ? -1L : user.getUserId();
         SysUser info = userMapper.checkUserNameUnique(user.getUserName());
         if (StringUtils.isNotNull(info) && info.getUserId().longValue() != userId.longValue())

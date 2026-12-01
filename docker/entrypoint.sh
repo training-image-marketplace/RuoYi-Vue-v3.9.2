@@ -5,6 +5,12 @@
 #       CAPTCHA_ENABLED(false) JAVA_OPTS
 set -e
 
+# 平台用 command 覆盖 CMD，ENTRYPOINT 会收到形如 `sh -c "ENV=... /entrypoint.sh"` 的参数；
+# 有参数就把参数当命令执行（env 赋值在那一层生效），没有参数才走默认启动流程。
+if [ "$#" -gt 0 ]; then
+  exec "$@"
+fi
+
 : "${APP_DB_HOST:?APP_DB_HOST is required}"
 : "${APP_DB_NAME:?APP_DB_NAME is required}"
 : "${APP_DB_USER:?APP_DB_USER is required}"

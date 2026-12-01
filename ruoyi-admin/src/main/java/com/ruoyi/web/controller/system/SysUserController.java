@@ -5,6 +5,7 @@ import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -27,6 +28,12 @@ import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
+import com.ruoyi.common.utils.spring.SpringUtils;
+import com.ruoyi.framework.web.service.PermissionService;
+import com.ruoyi.system.toggle.SwitchCatalog;
+import com.ruoyi.system.toggle.SwitchConfigService;
+import com.github.pagehelper.PageHelper;
+import com.ruoyi.common.core.page.TableSupport;
 import com.ruoyi.system.service.ISysDeptService;
 import com.ruoyi.system.service.ISysPostService;
 import com.ruoyi.system.service.ISysRoleService;
@@ -53,6 +60,9 @@ public class SysUserController extends BaseController
     @Autowired
     private ISysPostService postService;
 
+    @Autowired
+    private SwitchConfigService switches;
+
     /**
      * 获取用户列表
      */
@@ -60,7 +70,15 @@ public class SysUserController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SysUser user)
     {
-        startPage();
+        if (switches.bugOn(SwitchCatalog.RY02))
+        {
+            // 缺陷 RY-02：忽略 pageNum，永远取第一页
+            PageHelper.startPage(1, TableSupport.buildPageRequest().getPageSize());
+        }
+        else
+        {
+            startPage();
+        }
         List<SysUser> list = userService.selectUserList(user);
         return getDataTable(list);
     }
@@ -70,6 +88,18 @@ public class SysUserController extends BaseController
     @PostMapping("/export")
     public void export(HttpServletResponse response, SysUser user)
     {
+        if (switches.bugOn(SwitchCatalog.RY03))
+        {
+            // 缺陷 RY-03：导出忽略筛选条件，导全量
+            user.setUserName(null);
+            user.setPhonenumber(null);
+            user.setStatus(null);
+            user.setDeptId(null);
+            if (user.getParams() != null)
+            {
+                user.getParams().clear();
+            }
+        }
         List<SysUser> list = userService.selectUserList(user);
         ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
         util.exportExcel(response, list, "用户数据");
@@ -189,13 +219,21 @@ public class SysUserController extends BaseController
     /**
      * 重置密码
      */
-    @PreAuthorize("@ss.hasPermi('system:user:resetPwd')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
     @PutMapping("/resetPwd")
     public AjaxResult resetPwd(@RequestBody SysUser user)
     {
+        // 缺陷 RY-01：开关打开时跳过权限与数据范围校验（任何登录用户都能重置他人密码）
+        boolean ry01 = switches.bugOn(SwitchCatalog.RY01);
+        if (!ry01 && !SpringUtils.getBean(PermissionService.class).hasPermi("system:user:resetPwd"))
+        {
+            throw new AccessDeniedException("没有权限，请联系管理员授权");
+        }
         userService.checkUserAllowed(user);
-        userService.checkUserDataScope(user.getUserId());
+        if (!ry01)
+        {
+            userService.checkUserDataScope(user.getUserId());
+        }
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         user.setUpdateBy(getUsername());
         return toAjax(userService.resetPwd(user));
